@@ -195,6 +195,8 @@ function toggleProduct(productId) {
     selectedProductIds.add(productId);
   }
   updateSelectedProducts();
+  routineOutput.innerHTML =
+    '<p class="routine-empty">Your selection changed. Generate again to refresh your personalized routine.</p>';
 }
 
 categoryFilter.addEventListener("change", filterProducts);
@@ -226,6 +228,13 @@ selectedProductsList.addEventListener("click", (event) => {
   if (!removeButton) return;
   selectedProductIds.delete(Number(removeButton.dataset.removeId));
   updateSelectedProducts();
+  if (selectedProductIds.size === 0) {
+    routineOutput.innerHTML =
+      '<p class="routine-empty">Add your products above, then generate a routine tailored to your edit.</p>';
+  } else {
+    routineOutput.innerHTML =
+      '<p class="routine-empty">Your selection changed. Generate again to refresh your personalized routine.</p>';
+  }
 });
 
 clearAllButton.addEventListener("click", () => {
