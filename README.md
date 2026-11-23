@@ -89,11 +89,45 @@ export default {
             }
           }
         }
+        for (const annotation of item.annotations || []) {
+          if (annotation.type === "url_citation" && annotation.url) {
+            if (!citations.some((citation) => citation.url === annotation.url)) {
+              citations.push({
+                title: annotation.title || annotation.url,
+                url: annotation.url,
+              });
+            }
+          }
+        }
       }
 
-      const reply =
-        data.output_text ||
-        "I could not create a response. Please try again.";
+      let reply = "";
+
+      // Some Responses API SDKs expose the text directly.
+      if (typeof data.output_text === "string" && data.output_text.trim()) {
+        reply = data.output_text.trim();
+      }
+
+      // Otherwise, read text from each message item in the output array.
+      if (!reply) {
+        const textParts = [];
+        for (const item of data.output || []) {
+          if (item.type !== "message") continue;
+          for (const content of item.content || []) {
+            if (
+              content.type === "output_text" &&
+              typeof content.text === "string"
+            ) {
+              textParts.push(content.text);
+            }
+          }
+        }
+        reply = textParts.join("\n").trim();
+      }
+
+      if (!reply) {
+        reply = "I could not create a response. Please try again.";
+      }
 
       return new Response(
         JSON.stringify({
@@ -116,11 +150,15 @@ export default {
 
 1. Deploy the worker.
 2. Copy its URL, for example `https://routine-builder.your-name.workers.dev/`.
-3. Open the website and expand **Cloudflare Worker setup**.
-4. Paste the URL and choose **Save**.
+3. Open `index.html` and set the `loreal-worker-url` meta tag content to this
+   URL, for example:
+   `<meta name="loreal-worker-url" content="https://routine-builder.your-name.workers.dev/" />`.
+4. Redeploy GitHub Pages. Visitors will receive the URL automatically.
 
-The URL is stored in browser `localStorage`. GitHub Pages serves the frontend,
-while the Cloudflare Worker securely holds the OpenAI key.
+The URL can also be overridden in the **Cloudflare Worker setup** panel and is
+stored in that browser's `localStorage`. GitHub Pages serves the frontend,
+while the Cloudflare Worker securely holds the OpenAI key. Never put the key in
+GitHub or in the meta tag.
 
 ## Features
 

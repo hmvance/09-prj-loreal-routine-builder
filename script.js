@@ -16,6 +16,9 @@ const rtlToggle = document.getElementById("rtlToggle");
 let allProducts = [];
 let selectedProductIds = new Set();
 let isWaitingForAI = false;
+const defaultWorkerUrl = document
+  .querySelector('meta[name="loreal-worker-url"]')
+  ?.content.trim() || "";
 
 // Each request is sent with this full array so the AI remembers the conversation.
 const messages = [
@@ -49,14 +52,21 @@ function saveSelectedProducts() {
 }
 
 function restoreSelectedProducts() {
-  const savedIds = JSON.parse(
-    localStorage.getItem("lorealSelectedProducts") || "[]"
-  );
-  selectedProductIds = new Set(savedIds.map((id) => Number(id)));
+  try {
+    const savedIds = JSON.parse(
+      localStorage.getItem("lorealSelectedProducts") || "[]"
+    );
+    if (Array.isArray(savedIds)) {
+      selectedProductIds = new Set(savedIds.map((id) => Number(id)));
+    }
+  } catch (error) {
+    localStorage.removeItem("lorealSelectedProducts");
+  }
 }
 
 function restoreWorkerUrl() {
-  workerUrlInput.value = localStorage.getItem("lorealWorkerUrl") || "";
+  workerUrlInput.value =
+    localStorage.getItem("lorealWorkerUrl") || defaultWorkerUrl;
 }
 
 function getSelectedProducts() {
@@ -215,16 +225,22 @@ clearAllButton.addEventListener("click", () => {
 
 saveWorkerUrlButton.addEventListener("click", () => {
   const url = workerUrlInput.value.trim();
-  if (url) {
+  if (url && /^https?:\/\//i.test(url)) {
     localStorage.setItem("lorealWorkerUrl", url);
+    addAssistantMessage("Worker URL saved for this browser.");
+  } else if (url) {
+    localStorage.removeItem("lorealWorkerUrl");
+    workerUrlInput.value = "";
+    addAssistantMessage("Enter a complete HTTP or HTTPS Worker URL.");
   } else {
     localStorage.removeItem("lorealWorkerUrl");
+    workerUrlInput.value = defaultWorkerUrl;
+    addAssistantMessage(
+      defaultWorkerUrl
+        ? "Using the Worker URL configured in the website."
+        : "Worker URL cleared. Enter your Cloudflare Worker URL before generating."
+    );
   }
-  addAssistantMessage(
-    url
-      ? "Worker URL saved for this browser."
-      : "Worker URL cleared. Enter your Cloudflare Worker URL before generating."
-  );
 });
 
 rtlToggle.addEventListener("click", () => {
@@ -243,7 +259,62 @@ function restoreLayoutDirection() {
 }
 
 function getWorkerUrl() {
-  return workerUrlInput.value.trim() || localStorage.getItem("lorealWorkerUrl") || "";
+  const url = (
+    workerUrlInput.value.trim() ||
+    localStorage.getItem("lorealWorkerUrl") ||
+    defaultWorkerUrl
+  );
+  return /^https?:\/\//i.test(url) ? url : "";
+}
+
+function extractReply(data) {
+  if (typeof data.output_text === "string" && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
+
+  const choicesText = data.choices?.[0]?.message?.content;
+  if (typeof choicesText === "string" && choicesText.trim()) {
+    return choicesText.trim();
+  }
+
+  const outputText = [];
+  for (const item of data.output || []) {
+    if (item.type === "message") {
+      for (const content of item.content || []) {
+        if (typeof content.text === "string" && content.text.trim()) {
+          outputText.push(content.text.trim());
+        }
+      }
+    }
+  }
+  return outputText.join("\n").trim();
+}
+
+function extractCitations(data) {
+  const citations = [];
+  const seenUrls = new Set();
+  const addCitation = (annotation) => {
+    const url = annotation?.url || annotation?.link;
+    if (!url || seenUrls.has(url)) return;
+    seenUrls.add(url);
+    citations.push({
+      title: annotation.title || annotation.text || url,
+      url,
+    });
+  };
+
+  for (const citation of data.citations || []) addCitation(citation);
+  for (const source of data.sources || []) addCitation(source);
+  for (const annotation of data.choices?.[0]?.message?.annotations || []) {
+    addCitation(annotation);
+  }
+  for (const item of data.output || []) {
+    for (const annotation of item.annotations || []) addCitation(annotation);
+    for (const content of item.content || []) {
+      for (const annotation of content.annotations || []) addCitation(annotation);
+    }
+  }
+  return citations;
 }
 
 async function sendToWorker(newMessage) {
@@ -276,7 +347,7 @@ async function sendToWorker(newMessage) {
   }
 
   const data = await response.json();
-  const reply = data.choices?.[0]?.message?.content;
+  const reply = extractReply(data);
   if (!reply) {
     throw new Error("The Worker returned an empty response.");
   }
@@ -285,10 +356,7 @@ async function sendToWorker(newMessage) {
   messages.push({ role: "assistant", content: reply });
   return {
     reply,
-    citations: data.citations ||
-      data.choices?.[0]?.message?.annotations ||
-      data.sources ||
-      [],
+    citations: extractCitations(data),
   };
 }
 
@@ -312,7 +380,7 @@ function addCitations(citations) {
   const sourceLinks = citations
     .map((citation, index) => {
       const url = citation.url || citation.link || "";
-      if (!url) return "";
+      if (!/^https?:\/\//i.test(url)) return "";
       const title =
         citation.title || citation.text || `Source ${index + 1}`;
       return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(title)}</a>`;
