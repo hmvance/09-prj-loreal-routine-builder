@@ -1,10 +1,13 @@
 const categoryFilter = document.getElementById("categoryFilter");
+const brandFilter = document.getElementById("brandFilter");
 const productSearch = document.getElementById("productSearch");
 const productsContainer = document.getElementById("productsContainer");
+const productResultCount = document.getElementById("productResultCount");
 const selectedProductsList = document.getElementById("selectedProductsList");
 const selectedCount = document.getElementById("selectedCount");
 const clearAllButton = document.getElementById("clearAll");
 const generateRoutineButton = document.getElementById("generateRoutine");
+const routineOutput = document.getElementById("routineOutput");
 const chatForm = document.getElementById("chatForm");
 const chatWindow = document.getElementById("chatWindow");
 const userInput = document.getElementById("userInput");
@@ -74,6 +77,10 @@ function getSelectedProducts() {
 }
 
 function displayProducts(products) {
+  productResultCount.textContent = `${products.length} ${
+    products.length === 1 ? "product" : "products"
+  }`;
+
   if (products.length === 0) {
     productsContainer.innerHTML =
       '<div class="no-results">No products match your search and category filters.</div>';
@@ -87,10 +94,6 @@ function displayProducts(products) {
         <article
           class="product-card${isSelected ? " selected" : ""}"
           data-product-id="${product.id}"
-          role="button"
-          tabindex="0"
-          aria-pressed="${isSelected}"
-          aria-label="${isSelected ? "Deselect" : "Select"} ${escapeHtml(product.name)}"
         >
           <span class="selection-check" aria-hidden="true">
             <i class="fa-solid fa-check"></i>
@@ -117,6 +120,14 @@ function displayProducts(products) {
               class="product-description"
               hidden
             >${escapeHtml(product.description || "Description unavailable.")}</p>
+            <button
+              class="add-product-btn"
+              type="button"
+              data-product-id="${product.id}"
+              aria-pressed="${isSelected}"
+            >
+              ${isSelected ? "Added to Routine" : "Add to Routine"}
+            </button>
           </div>
         </article>
       `;
@@ -126,15 +137,17 @@ function displayProducts(products) {
 
 function filterProducts() {
   const category = categoryFilter.value.toLower();
+  const brand = brandFilter.value;
   const searchText = productSearch.value.trim().toLower();
 
   const filteredProducts = allProducts.filter((product) => {
     const matchesCategory =
       !category || product.category.toLowerCase() === category;
+    const matchesBrand = !brand || product.brand === brand;
     const searchableText =
       `${product.name} ${product.brand} ${product.category} ${product.description || ""}`.toLowerCase();
     const matchesSearch = !searchText || searchableText.includes(searchText);
-    return matchesCategory && matchesSearch;
+    return matchesCategory && matchesBrand && matchesSearch;
   });
 
   displayProducts(filteredProducts);
@@ -151,16 +164,21 @@ function updateSelectedProducts() {
     selectedProductsList.innerHTML = selectedProducts
       .map(
         (product) => `
-          <span class="selected-chip">
-            ${escapeHtml(product.name)}
+          <div class="selected-item">
+            <img src="${escapeHtml(product.image || "")}" alt="" />
+            <div>
+              <p class="selected-item-name">${escapeHtml(product.name)}</p>
+              <span class="selected-item-brand">${escapeHtml(product.brand)}</span>
+            </div>
             <button
+              class="selected-remove"
               type="button"
               data-remove-id="${product.id}"
               aria-label="Remove ${escapeHtml(product.name)}"
             >
               <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
-          </span>
+          </div>
         `
       )
       .join("");
@@ -180,9 +198,16 @@ function toggleProduct(productId) {
 }
 
 categoryFilter.addEventListener("change", filterProducts);
+brandFilter.addEventListener("change", filterProducts);
 productSearch.addEventListener("input", filterProducts);
 
 productsContainer.addEventListener("click", (event) => {
+  const addButton = event.target.closest(".add-product-btn");
+  if (addButton) {
+    toggleProduct(Number(addButton.dataset.productId));
+    return;
+  }
+
   const detailsButton = event.target.closest(".details-btn");
   if (detailsButton) {
     event.stopPropagation();
@@ -193,21 +218,6 @@ productsContainer.addEventListener("click", (event) => {
     detailsButton.textContent = isOpen ? "View Details" : "Hide Details";
     detailsButton.setAttribute("aria-expanded", String(!isOpen));
     return;
-  }
-
-  const card = event.target.closest(".product-card");
-  if (card) {
-    toggleProduct(Number(card.dataset.productId));
-  }
-});
-
-productsContainer.addEventListener("keydown", (event) => {
-  if (event.target.closest(".details-btn")) return;
-  if (event.key !== "Enter" && event.key !== " ") return;
-  const card = event.target.closest(".product-card");
-  if (card) {
-    event.preventDefault();
-    toggleProduct(Number(card.dataset.productId));
   }
 });
 
@@ -221,6 +231,8 @@ selectedProductsList.addEventListener("click", (event) => {
 clearAllButton.addEventListener("click", () => {
   selectedProductIds.clear();
   updateSelectedProducts();
+  routineOutput.innerHTML =
+    '<p class="routine-empty">Add your products above, then generate a routine tailored to your edit.</p>';
 });
 
 saveWorkerUrlButton.addEventListener("click", () => {
@@ -325,7 +337,30 @@ async function sendToWorker(newMessage) {
     );
   }
 
-  const requestMessages = [...messages, newMessage];
+  const selectedProducts = getSelectedProducts();
+  const selectedContext =
+    selectedProducts.length > 0
+      ? {
+          role: "system",
+          content:
+            "The customer has selected these products. Personalize your answer around this exact selection:\n" +
+            JSON.stringify(
+              selectedProducts.map((product) => ({
+                name: product.name,
+                brand: product.brand,
+                category: product.category,
+                description: product.description,
+              })),
+              null,
+              2
+            ),
+        }
+      : {
+          role: "system",
+          content: "The customer has not selected any products yet.",
+        };
+
+  const requestMessages = [...messages, selectedContext, newMessage];
 
   const response = await fetch(workerUrl, {
     method: "POST",
@@ -408,16 +443,16 @@ generateRoutineButton.addEventListener("click", async () => {
   const selectedProducts = getSelectedProducts();
   if (selectedProducts.length === 0) {
     addMessage("assistant", "Select at least one product before generating a routine.", "error");
-    chatWindow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    document.querySelector(".catalog-section").scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
     return;
   }
 
   setLoading(true);
-  const loadingMessage = addMessage(
-    "assistant",
-    "Creating your personalized routine…",
-    "loading"
-  );
+  routineOutput.innerHTML =
+    '<p class="routine-empty"><i class="fa-solid fa-sparkles"></i>&nbsp; Creating your personalized routine…</p>';
 
   const selectedJson = JSON.stringify(
     selectedProducts.map((product) => ({
@@ -438,16 +473,13 @@ generateRoutineButton.addEventListener("click", async () => {
 
   try {
     const result = await sendToWorker({ role: "user", content: prompt });
-    loadingMessage.remove();
-    addAssistantMessage(result.reply);
-    addCitations(result.citations);
+    routineOutput.textContent = result.reply;
+    addAssistantMessage("Your personalized routine is ready. Ask me anything you'd like to adjust.");
+    chatWindow.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (error) {
-    loadingMessage.remove();
-    addMessage(
-      "assistant",
-      `Sorry, I could not generate the routine. ${error.message}`,
-      "error"
-    );
+    routineOutput.innerHTML =
+      `<p class="selected-empty">Sorry, I could not generate the routine. ${escapeHtml(error.message)}</p>`;
+    addMessage("assistant", `I could not generate the routine. ${error.message}`, "error");
   } finally {
     setLoading(false);
   }
@@ -482,11 +514,22 @@ async function initialize() {
   restoreSelectedProducts();
   restoreWorkerUrl();
   restoreLayoutDirection();
-  chatWindow.innerHTML =
-    '<div class="chat-empty">Select products and generate a routine to begin.<br />You can ask follow-up beauty questions here.</div>';
+  chatWindow.innerHTML = "";
+  addAssistantMessage(
+    "Hi! I'm your beauty advisor. How can I help you find your perfect routine?"
+  );
 
   try {
     allProducts = await loadProducts();
+    const brands = [...new Set(allProducts.map((product) => product.brand))].sort();
+    brandFilter.innerHTML =
+      '<option value="">All Brands</option>' +
+      brands
+        .map(
+          (brand) =>
+            `<option value="${escapeHtml(brand)}">${escapeHtml(brand)}</option>`
+        )
+        .join("");
     updateSelectedProducts();
   } catch (error) {
     productsContainer.innerHTML =
