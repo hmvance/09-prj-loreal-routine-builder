@@ -39,11 +39,24 @@ function escapeHtml(value) {
 }
 
 async function loadProducts() {
-  const response = await fetch("products.json");
+  // Use an explicit relative URL so this works on GitHub Pages and local servers.
+  const catalogUrl = new URL("products.json", window.location.href);
+  const response = await fetch(catalogUrl.toString(), {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+
   if (!response.ok) {
-    throw new Error("Could not load the product catalog.");
+    throw new Error(
+      `Could not load the product catalog (HTTP ${response.status}).`
+    );
   }
+
   const data = await response.json();
+  if (!data || !Array.isArray(data.products)) {
+    throw new Error("The product catalog JSON is missing the products array.");
+  }
+
   return data.products;
 }
 
@@ -77,6 +90,13 @@ function getSelectedProducts() {
 }
 
 function displayProducts(products) {
+  if (!Array.isArray(products)) {
+    productsContainer.innerHTML =
+      '<div class="no-results">The product catalog could not be read. Please refresh the page.</div>';
+    productResultCount.textContent = "0 products";
+    return;
+  }
+
   productResultCount.textContent = `${products.length} ${
     products.length === 1 ? "product" : "products"
   }`;
@@ -107,18 +127,9 @@ function displayProducts(products) {
             <p class="product-brand">${escapeHtml(product.brand)}</p>
             <h3>${escapeHtml(product.name)}</h3>
             <p class="product-category">${escapeHtml(product.category)}</p>
-            <button
-              class="details-btn"
-              type="button"
-              aria-expanded="false"
-              aria-controls="details-${product.id}"
-            >
-              View Details
-            </button>
             <p
               id="details-${product.id}"
               class="product-description"
-              hidden
             >${escapeHtml(product.description || "Description unavailable.")}</p>
             <button
               class="add-product-btn"
@@ -136,13 +147,15 @@ function displayProducts(products) {
 }
 
 function filterProducts() {
-  const category = categoryFilter.value.toLower();
-  const brand = brandFilter.value;
-  const searchText = productSearch.value.trim().toLower();
+  const category = (categoryFilter.value || "").toLowerCase();
+  const brand = brandFilter.value || "";
+  const searchText = (productSearch.value || "").trim().toLowerCase();
 
   const filteredProducts = allProducts.filter((product) => {
     const matchesCategory =
-      !category || product.category.toLowerCase() === category;
+      !category ||
+      (typeof product.category === "string" &&
+        product.category.toLowerCase() === category);
     const matchesBrand = !brand || product.brand === brand;
     const searchableText =
       `${product.name} ${product.brand} ${product.category} ${product.description || ""}`.toLowerCase();
@@ -530,7 +543,24 @@ async function initialize() {
 
   try {
     allProducts = await loadProducts();
-    const brands = [...new Set(allProducts.map((product) => product.brand))].sort();
+    allProducts = allProducts.filter(
+      (product) =>
+        product &&
+        (product.id !== undefined && product.id !== null) &&
+        product.name
+    );
+
+    if (allProducts.length === 0) {
+      throw new Error("The product catalog is empty.");
+    }
+
+    const brands = [
+      ...new Set(
+        allProducts
+          .map((product) => product.brand)
+          .filter((brand) => typeof brand === "string" && brand.trim())
+      ),
+    ].sort();
     brandFilter.innerHTML =
       '<option value="">All Brands</option>' +
       brands
@@ -539,10 +569,18 @@ async function initialize() {
             `<option value="${escapeHtml(brand)}">${escapeHtml(brand)}</option>`
         )
         .join("");
+    productSearch.value = "";
+    brandFilter.value = "";
+    categoryFilter.value = "";
+    selectedCount.textContent = getSelectedProducts().length;
     updateSelectedProducts();
   } catch (error) {
     productsContainer.innerHTML =
-      '<div class="no-results">The product catalog could not be loaded. Please refresh the page.</div>';
+      `<div class="no-results">
+        <strong>Products could not be loaded.</strong>
+        <br />${escapeHtml(error.message)} Please refresh the page.
+      </div>`;
+    productResultCount.textContent = "Catalog unavailable";
   }
 }
 
