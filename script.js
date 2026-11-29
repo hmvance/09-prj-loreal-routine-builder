@@ -14,7 +14,7 @@ const userInput = document.getElementById("userInput");
 const sendButton = document.getElementById("sendBtn");
 const rtlToggle = document.getElementById("rtlToggle");
 const workerUrl =
-  "https://loreal-routine-builder.hannahvance1106.workers.dev/";
+  "https://loreal-api.hannahvance1106.workers.dev/";
 const productCatalogUrl = new URL(
   "products.json",
   document.currentScript?.src || document.baseURI

@@ -150,7 +150,7 @@ export default {
 
 1. Deploy the worker.
 2. The frontend is configured to call
-   `https://loreal-routine-builder.hannahvance1106.workers.dev/` directly from
+   `https://loreal-api.hannahvance1106.workers.dev/` directly from
    `script.js`. The same URL is recorded in the `loreal-worker-url` meta tag in
    `index.html`.
 3. Ensure the Worker accepts cross-origin `POST` requests from GitHub Pages and
