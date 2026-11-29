@@ -12,16 +12,13 @@ const chatForm = document.getElementById("chatForm");
 const chatWindow = document.getElementById("chatWindow");
 const userInput = document.getElementById("userInput");
 const sendButton = document.getElementById("sendBtn");
-const workerUrlInput = document.getElementById("workerUrl");
-const saveWorkerUrlButton = document.getElementById("saveWorkerUrl");
 const rtlToggle = document.getElementById("rtlToggle");
+const workerUrl =
+  "https://loreal-routine-builder.hannahvance1106.workers.dev/";
 
 let allProducts = [];
 let selectedProductIds = new Set();
 let isWaitingForAI = false;
-const defaultWorkerUrl = document
-  .querySelector('meta[name="loreal-worker-url"]')
-  ?.content.trim() || "";
 
 // Each request is sent with this full array so the AI remembers the conversation.
 const messages = [
@@ -78,11 +75,6 @@ function restoreSelectedProducts() {
   } catch (error) {
     localStorage.removeItem("lorealSelectedProducts");
   }
-}
-
-function restoreWorkerUrl() {
-  workerUrlInput.value =
-    localStorage.getItem("lorealWorkerUrl") || defaultWorkerUrl;
 }
 
 function getSelectedProducts() {
@@ -257,26 +249,6 @@ clearAllButton.addEventListener("click", () => {
     '<p class="routine-empty">Add your products above, then generate a routine tailored to your edit.</p>';
 });
 
-saveWorkerUrlButton.addEventListener("click", () => {
-  const url = workerUrlInput.value.trim();
-  if (url && /^https?:\/\//i.test(url)) {
-    localStorage.setItem("lorealWorkerUrl", url);
-    addAssistantMessage("Worker URL saved for this browser.");
-  } else if (url) {
-    localStorage.removeItem("lorealWorkerUrl");
-    workerUrlInput.value = "";
-    addAssistantMessage("Enter a complete HTTP or HTTPS Worker URL.");
-  } else {
-    localStorage.removeItem("lorealWorkerUrl");
-    workerUrlInput.value = defaultWorkerUrl;
-    addAssistantMessage(
-      defaultWorkerUrl
-        ? "Using the Worker URL configured in the website."
-        : "Worker URL cleared. Enter your Cloudflare Worker URL before generating."
-    );
-  }
-});
-
 rtlToggle.addEventListener("click", () => {
   const isRtl = document.documentElement.dir !== "rtl";
   document.documentElement.dir = isRtl ? "rtl" : "ltr";
@@ -290,15 +262,6 @@ function restoreLayoutDirection() {
   document.documentElement.dir = direction;
   document.documentElement.lang = direction === "rtl" ? "ar" : "en";
   rtlToggle.setAttribute("aria-pressed", String(direction === "rtl"));
-}
-
-function getWorkerUrl() {
-  const url = (
-    workerUrlInput.value.trim() ||
-    localStorage.getItem("lorealWorkerUrl") ||
-    defaultWorkerUrl
-  );
-  return /^https?:\/\//i.test(url) ? url : "";
 }
 
 function extractReply(data) {
@@ -352,13 +315,6 @@ function extractCitations(data) {
 }
 
 async function sendToWorker(newMessage) {
-  const workerUrl = getWorkerUrl();
-  if (!workerUrl) {
-    throw new Error(
-      "Add your Cloudflare Worker URL in the Worker setup panel before using AI."
-    );
-  }
-
   const selectedProducts = getSelectedProducts();
   const selectedContext =
     selectedProducts.length > 0
@@ -534,7 +490,6 @@ chatForm.addEventListener("submit", async (event) => {
 
 async function initialize() {
   restoreSelectedProducts();
-  restoreWorkerUrl();
   restoreLayoutDirection();
   chatWindow.innerHTML = "";
   addAssistantMessage(

@@ -5,9 +5,9 @@ Users will be able to browse real L’Oréal brand products, select the ones the
 
 ## Cloudflare Worker setup
 
-The website does not contain an API key. Create a Cloudflare Worker, store the
-OpenAI key as a Worker secret, and enter the Worker URL in the **Cloudflare
-Worker setup** panel on the website.
+The website does not contain an API key. The configured Cloudflare Worker
+securely calls OpenAI using a key stored as a Worker secret. Visitors do not
+need to enter a Worker URL or API key.
 
 ### 1. Create the secret
 
@@ -149,16 +149,20 @@ export default {
 ### 3. Deploy and connect
 
 1. Deploy the worker.
-2. Copy its URL, for example `https://routine-builder.your-name.workers.dev/`.
-3. Open `index.html` and set the `loreal-worker-url` meta tag content to this
-   URL, for example:
-   `<meta name="loreal-worker-url" content="https://routine-builder.your-name.workers.dev/" />`.
-4. Redeploy GitHub Pages. Visitors will receive the URL automatically.
+2. The frontend is configured to call
+   `https://loreal-routine-builder.hannahvance1106.workers.dev/` directly from
+   `script.js`. The same URL is recorded in the `loreal-worker-url` meta tag in
+   `index.html`.
+3. Ensure the Worker accepts cross-origin `POST` requests from GitHub Pages and
+   handles `OPTIONS` preflight requests. The frontend sends
+   `{ "messages": [...] }` and expects
+   `{ "choices": [{ "message": { "content": "..." } }], "citations": [] }`,
+   as in the Worker example above.
+4. Redeploy GitHub Pages. All visitors will use the configured Worker
+   automatically.
 
-The URL can also be overridden in the **Cloudflare Worker setup** panel and is
-stored in that browser's `localStorage`. GitHub Pages serves the frontend,
-while the Cloudflare Worker securely holds the OpenAI key. Never put the key in
-GitHub or in the meta tag.
+GitHub Pages serves the frontend, while the Cloudflare Worker securely holds
+the OpenAI key. Never put the key in GitHub or in the meta tag.
 
 ## Features
 
