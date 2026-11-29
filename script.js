@@ -15,6 +15,10 @@ const sendButton = document.getElementById("sendBtn");
 const rtlToggle = document.getElementById("rtlToggle");
 const workerUrl =
   "https://loreal-routine-builder.hannahvance1106.workers.dev/";
+const productCatalogUrl = new URL(
+  "products.json",
+  document.currentScript?.src || document.baseURI
+);
 
 let allProducts = [];
 let selectedProductIds = new Set();
@@ -36,9 +40,7 @@ function escapeHtml(value) {
 }
 
 async function loadProducts() {
-  // Use an explicit relative URL so this works on GitHub Pages and local servers.
-  const catalogUrl = new URL("products.json", window.location.href);
-  const response = await fetch(catalogUrl.toString(), {
+  const response = await fetch(productCatalogUrl.toString(), {
     cache: "no-store",
     headers: { Accept: "application/json" },
   });
@@ -57,8 +59,25 @@ async function loadProducts() {
   return data.products;
 }
 
+function readFromStorage(key, fallback) {
+  try {
+    return localStorage.getItem(key) ?? fallback;
+  } catch (error) {
+    console.warn(`Could not read ${key} from browser storage.`, error);
+    return fallback;
+  }
+}
+
+function writeToStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn(`Could not save ${key} to browser storage.`, error);
+  }
+}
+
 function saveSelectedProducts() {
-  localStorage.setItem(
+  writeToStorage(
     "lorealSelectedProducts",
     JSON.stringify(Array.from(selectedProductIds))
   );
@@ -67,13 +86,13 @@ function saveSelectedProducts() {
 function restoreSelectedProducts() {
   try {
     const savedIds = JSON.parse(
-      localStorage.getItem("lorealSelectedProducts") || "[]"
+      readFromStorage("lorealSelectedProducts", "[]")
     );
     if (Array.isArray(savedIds)) {
       selectedProductIds = new Set(savedIds.map((id) => Number(id)));
     }
   } catch (error) {
-    localStorage.removeItem("lorealSelectedProducts");
+    console.warn("Could not restore the saved product selection.", error);
   }
 }
 
@@ -254,11 +273,11 @@ rtlToggle.addEventListener("click", () => {
   document.documentElement.dir = isRtl ? "rtl" : "ltr";
   document.documentElement.lang = isRtl ? "ar" : "en";
   rtlToggle.setAttribute("aria-pressed", String(isRtl));
-  localStorage.setItem("lorealLayoutDirection", isRtl ? "rtl" : "ltr");
+  writeToStorage("lorealLayoutDirection", isRtl ? "rtl" : "ltr");
 });
 
 function restoreLayoutDirection() {
-  const direction = localStorage.getItem("lorealLayoutDirection") || "ltr";
+  const direction = readFromStorage("lorealLayoutDirection", "ltr");
   document.documentElement.dir = direction;
   document.documentElement.lang = direction === "rtl" ? "ar" : "en";
   rtlToggle.setAttribute("aria-pressed", String(direction === "rtl"));
