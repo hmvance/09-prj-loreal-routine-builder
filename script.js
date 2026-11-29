@@ -359,26 +359,50 @@ async function sendToWorker(newMessage) {
 
   const requestMessages = [...messages, selectedContext, newMessage];
 
-  const response = await fetch(workerUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ messages: requestMessages }),
-  });
-
-  if (!response.ok) {
-    let errorText = "";
-    try {
-      const errorData = await response.json();
-      errorText = errorData.error || errorData.message || "";
-    } catch (error) {
-      errorText = "";
-    }
+  let response;
+  try {
+    response = await fetch(workerUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: requestMessages }),
+    });
+  } catch (error) {
+    const browserError =
+      error instanceof Error ? error.message : String(error);
     throw new Error(
-      errorText || `The AI request failed (HTTP ${response.status}).`
+      `Could not reach the Cloudflare Worker at ${workerUrl}. Check that the Worker is deployed and handles OPTIONS preflight with Access-Control-Allow-Origin, Access-Control-Allow-Methods: POST, OPTIONS, and Access-Control-Allow-Headers: Content-Type. Browser error: ${browserError}`
     );
   }
 
-  const data = await response.json();
+  if (!response.ok) {
+    const responseText = await response.text();
+    let errorText = responseText;
+    if (responseText) {
+      try {
+        const errorData = JSON.parse(responseText);
+        errorText = errorData.error || errorData.message || responseText;
+      } catch (error) {
+        errorText = responseText;
+      }
+    }
+    throw new Error(
+      `The Cloudflare Worker returned HTTP ${response.status}${
+        errorText ? `: ${errorText}` : "."
+      }`
+    );
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch (error) {
+    const responseError =
+      error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `The Cloudflare Worker returned invalid JSON: ${responseError}`
+    );
+  }
+
   const reply = extractReply(data);
   if (!reply) {
     throw new Error("The Worker returned an empty response.");
