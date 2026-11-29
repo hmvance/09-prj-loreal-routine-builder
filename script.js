@@ -13,8 +13,9 @@ const chatWindow = document.getElementById("chatWindow");
 const userInput = document.getElementById("userInput");
 const sendButton = document.getElementById("sendBtn");
 const rtlToggle = document.getElementById("rtlToggle");
-const workerUrl =
-  "https://loreal-api.hannahvance1106.workers.dev/";
+const workerUrl = document.querySelector(
+  'meta[name="loreal-worker-url"]'
+)?.content;
 const productCatalogUrl = new URL(
   "products.json",
   document.currentScript?.src || document.baseURI
@@ -73,6 +74,19 @@ function writeToStorage(key, value) {
     localStorage.setItem(key, value);
   } catch (error) {
     console.warn(`Could not save ${key} to browser storage.`, error);
+  }
+}
+
+function removeStoredWorkerUrlOverrides() {
+  try {
+    for (let index = localStorage.length - 1; index >= 0; index--) {
+      const key = localStorage.key(index);
+      if (key && /worker.*url|url.*worker/i.test(key)) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch (error) {
+    console.warn("Could not remove saved Worker URL settings.", error);
   }
 }
 
@@ -334,6 +348,10 @@ function extractCitations(data) {
 }
 
 async function sendToWorker(newMessage) {
+  if (!workerUrl) {
+    throw new Error("The Cloudflare Worker URL is missing from the page.");
+  }
+
   const selectedProducts = getSelectedProducts();
   const selectedContext =
     selectedProducts.length > 0
@@ -532,6 +550,7 @@ chatForm.addEventListener("submit", async (event) => {
 });
 
 async function initialize() {
+  removeStoredWorkerUrlOverrides();
   restoreSelectedProducts();
   restoreLayoutDirection();
   chatWindow.innerHTML = "";
